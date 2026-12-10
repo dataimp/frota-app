@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0052CC">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Frota — Implantação</title>
+<style>
+:root{--b:#0052CC;--g:#68C923;--wa:#25D366;--bg:#F4F6FA;--t:#1A2233;--m:#5B6578;--bd:#DCE1EA;--r:#C8372D}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--t);-webkit-text-size-adjust:100%}
+header{background:var(--b);color:#fff;padding:calc(14px + env(safe-area-inset-top)) 18px 14px}
+header h1{margin:0;font-size:18px}
+header p{margin:2px 0 0;font-size:13px;opacity:.85}
+main{padding:14px 14px calc(30px + env(safe-area-inset-bottom));max-width:560px;margin:0 auto}
+.card{background:#fff;border:1px solid var(--bd);border-radius:14px;padding:16px;margin-bottom:14px}
+.card h2{margin:0 0 10px;font-size:16px}
+.row{display:flex;justify-content:space-between;gap:12px;font-size:14px;padding:5px 0;border-bottom:1px dashed var(--bd)}
+.row:last-child{border:none}
+.row span:first-child{color:var(--m)}
+.row span:last-child{text-align:right;font-weight:600}
+label{display:block;font-size:13px;font-weight:600;color:var(--m);margin:14px 0 5px}
+input,select,textarea{width:100%;font:inherit;font-size:16px;padding:12px;border:1px solid var(--bd);border-radius:10px;background:#fff;color:var(--t)}
+.ck{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 0;border-bottom:1px solid var(--bd);font-size:15px}
+.ck:last-child{border:none}
+.ck .opts{display:flex;gap:6px;flex:0 0 auto}
+.ck button{border:1px solid var(--bd);background:#fff;border-radius:8px;padding:8px 11px;font-size:14px;font-weight:600;color:var(--t)}
+.ck button.on.ok{background:var(--g);border-color:var(--g);color:#fff}
+.ck button.on.no{background:var(--r);border-color:var(--r);color:#fff}
+.btn{display:block;width:100%;border:none;border-radius:12px;padding:15px;font-size:16px;font-weight:700;margin-top:12px;cursor:pointer;text-align:center;text-decoration:none;font-family:inherit}
+.btn.p{background:var(--b);color:#fff}
+.btn.wa{background:var(--wa);color:#fff}
+.btn.s{background:#fff;border:1px solid var(--bd);color:var(--t)}
+.msg{border-radius:10px;padding:11px 12px;font-size:14px;margin-top:12px}
+.err{background:#FBE7E5;color:var(--r)}
+.ok{background:#E6F6DC;color:#2E6B12}
+.warn{background:#FFF3DC;color:#7A520F}
+.steps{display:flex;gap:6px;margin:0 0 6px}
+.steps div{flex:1;height:6px;border-radius:3px;background:var(--bd)}
+.steps div.on{background:var(--b)}
+.steps div.done{background:var(--g)}
+.stl{display:flex;justify-content:space-between;font-size:12px;color:var(--m);margin-bottom:14px}
+.term{display:flex;gap:10px;align-items:flex-start;font-size:14px;margin-top:14px;font-weight:400;color:var(--t)}
+.term input{width:22px;height:22px;flex:0 0 auto;margin:0}
+.big{font-size:40px;text-align:center;margin:4px 0}
+</style>
+</head>
+<body>
+<header><h1>🚗 Frota — Implantação</h1><p id="sub">Data System</p></header>
+<main id="app"></main>
+<script>
+(function(){
+const $ = id => document.getElementById(id);
+const esc = s => String(s==null?"":s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const b64e = s => btoa(unescape(encodeURIComponent(s))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+const b64d = s => decodeURIComponent(escape(atob(s.replace(/-/g,"+").replace(/_/g,"/"))));
+function fnv(s){ let h = 0x811c9dc5; for(let i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return ("0000000"+h.toString(16)).slice(-8); }
+const fdt = iso => iso ? new Intl.DateTimeFormat("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23",timeZone:"America/Sao_Paulo"}).format(new Date(iso)) : "—";
+function num(v){ if(v==null || v==="") return null; let s = String(v).trim(); if(s.includes(",")) s = s.replace(/\./g,"").replace(",","."); const n = parseFloat(s); return isFinite(n) ? n : null; }
+const kmf = n => Math.round(n).toLocaleString("pt-BR")+" km";
+const brl = n => n.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+const COMB = [["1/1","Cheio"],["3/4","3/4"],["1/2","1/2"],["1/4","1/4"],["res","Reserva"]];
+const combTxt = v => (COMB.find(c => c[0]===v)||[v,v])[1];
+let R = null, S = null, KEY = null, ck = {}, kmWarn = false;
+
+function load(){
+  const m = location.hash.match(/r=([A-Za-z0-9_-]+)/);
+  if(m){ try{ R = JSON.parse(b64d(m[1])); }catch(e){ R = null; } }
+  if(!R || !R.r){ R = null; return; }
+  R.ck = R.ck && R.ck.length ? R.ck : ["Pneus","Luzes","Documento do carro","Limpeza","Avarias na lataria"];
+  KEY = "fx_"+R.r;
+  try{ S = JSON.parse(localStorage.getItem(KEY)||"null"); }catch(e){ S = null; }
+  if(!S) S = {inicio:null, fim:null};
+}
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
+function code(p){ const b = b64e(JSON.stringify(p)); return "FX1."+b+"."+fnv("FX1|"+b); }
+const wa = text => "https://wa.me/"+(R.w||"")+"?text="+encodeURIComponent(text);
+function openWa(text){ const u = wa(text); const w = window.open(u, "_blank"); if(!w) location.href = u; }
+
+function resumo(){
+  return '<div class="card"><h2>Reserva</h2>'
+    + '<div class="row"><span>Carro</span><span>'+esc(R.m+" · "+R.c)+'</span></div>'
+    + '<div class="row"><span>Saída prevista</span><span>'+esc(fdt(R.s))+'</span></div>'
+    + '<div class="row"><span>Retorno previsto</span><span>'+esc(fdt(R.e))+'</span></div>'
+    + (R.o ? '<div class="row"><span>Saindo de</span><span>'+esc(R.o)+'</span></div>' : '')
+    + (R.d ? '<div class="row"><span>Destino</span><span>'+esc(R.d)+'</span></div>' : '')
+    + (R.cl ? '<div class="row"><span>Cliente</span><span>'+esc(R.cl)+'</span></div>' : '')
+    + '</div>';
+}
+function steps(){
+  const a = S.inicio && S.inicio.enviado, b = S.fim && S.fim.enviado;
+  return '<div class="steps"><div class="'+(a ? "done" : "on")+'"></div><div class="'+(b ? "done" : a ? "on" : "")+'"></div></div><div class="stl"><span>1. Início do uso</span><span>2. Finalização</span></div>';
+}
+function ckHtml(){
+  return R.ck.map((it, i) => '<div class="ck"><span>'+esc(it)+'</span><div class="opts"><button type="button" data-ck="'+i+'" data-v="ok" class="ok'+(ck[i]==="ok" ? " on" : "")+'">OK</button><button type="button" data-ck="'+i+'" data-v="no" class="no'+(ck[i]==="no" ? " on" : "")+'">Problema</button></div></div>').join("");
+}
+const sel = (id, v) => '<select id="'+id+'">'+COMB.map(c => '<option value="'+c[0]+'"'+(c[0]===v ? ' selected' : '')+'>'+c[1]+'</option>').join("")+'</select>';
+
+function msgInicio(i){
+  const ckt = R.ck.map((it, k) => it+": "+(i.ck[it]==="ok" ? "OK" : "PROBLEMA")).join("; ");
+  return "🚗 *INÍCIO DE USO — Frota*\nAnalista: "+R.a+"\nCarro: "+R.m+" "+R.c+"\nSaída: "+fdt(i.t)+(i.o ? " · de "+i.o : "")+"\nKm: "+kmf(i.km)+" · Combustível: "+combTxt(i.comb)+"\nChecklist: "+ckt+(i.obs ? "\nObs: "+i.obs : "")+"\nTermo de responsabilidade: aceito"
+    + "\n\nCÓDIGO FROTA: "+code({v:1, tipo:"inicio", r:R.r, c:R.c, t:i.t, o:i.o, km:i.km, comb:i.comb, ck:i.ck, obs:i.obs, termo:true});
+}
+function msgFim(f){
+  const i = S.inicio;
+  return "🏁 *FINALIZAÇÃO — Frota*\nAnalista: "+R.a+"\nCarro: "+R.m+" "+R.c+"\nSaída: "+fdt(i.t)+" · Chegada: "+fdt(f.t)+"\nKm: "+kmf(i.km)+" → "+kmf(f.km)+" ("+kmf(f.km-i.km)+" rodados)\nCombustível na chegada: "+combTxt(f.comb)+"\nPedágios pagos: "+brl(f.ped||0)+(f.oc ? "\nOcorrências: "+f.oc : "\nOcorrências: nenhuma")
+    + "\n\nCÓDIGO FROTA: "+code({v:1, tipo:"fim", r:R.r, c:R.c, t:f.t, km:f.km, comb:f.comb, ped:f.ped, oc:f.oc, ini:{t:i.t, o:i.o, km:i.km, comb:i.comb, ck:i.ck, obs:i.obs, termo:true}});
+}
+
+function confirmBlock(kind){
+  const txt = kind==="inicio" ? msgInicio(S.inicio) : msgFim(S.fim);
+  return '<div class="card"><h2>'+(kind==="inicio" ? "Envie o início ao adm" : "Envie a finalização ao adm")+'</h2>'
+    + '<div class="msg warn"><b>O envio é obrigatório.</b> Sem ele a viagem fica pendente no painel e você não recebe nova reserva.</div>'
+    + '<a class="btn wa" href="'+esc(wa(txt))+'" target="_blank" rel="noopener">Abrir WhatsApp e enviar</a>'
+    + '<div class="msg" style="background:#EEF3FB;color:#24406B">Depois de enviar a mensagem, mande também a foto do <b>painel (km)</b>'+(kind==="inicio" ? ' e da <b>lataria</b>' : '')+' na mesma conversa.</div>'
+    + '<button class="btn p" data-a="sent-'+kind+'">Já enviei a mensagem</button>'
+    + '<button class="btn s" data-a="edit-'+kind+'">Corrigir dados</button></div>';
+}
+
+function render(){
+  $("sub").textContent = R ? R.a+" · "+R.m+" "+R.c : "Data System";
+  const app = $("app");
+  if(!R){ app.innerHTML = '<div class="card"><h2>Nenhuma reserva aberta</h2><p>Abra o link da reserva que o adm enviou no seu WhatsApp.</p></div>'; return; }
+  let h = steps() + resumo();
+  if(!S.inicio || !S.inicio.enviado){
+    if(S.inicio) h += confirmBlock("inicio");
+    else h += '<div class="card"><h2>1. Ao entrar no carro</h2>'
+      + '<label for="ori">Saindo de</label><input id="ori" value="'+esc(R.o||"")+'" placeholder="casa, escritório, cliente…">'
+      + '<label for="km">Km no painel</label><input id="km" type="number" inputmode="numeric" placeholder="último registrado: '+esc(R.k||0)+'">'
+      + '<label for="comb">Combustível</label>'+sel("comb","1/1")
+      + '<label>Checklist</label>'+ckHtml()
+      + '<label for="obs">Observação (obrigatória se houver problema)</label><textarea id="obs" rows="2"></textarea>'
+      + '<label class="term"><input type="checkbox" id="termo"><span>'+esc(R.t||"Assumo a responsabilidade pelo veículo e pelas infrações de trânsito no período de uso.")+'</span></label>'
+      + '<div id="err"></div><button class="btn p" data-a="inicio">Continuar para o envio</button></div>';
+  } else if(!S.fim || !S.fim.enviado){
+    h += '<div class="msg ok">Início enviado em '+esc(fdt(S.inicio.t))+' com '+esc(kmf(S.inicio.km))+'.</div>';
+    if(S.fim) h += confirmBlock("fim");
+    else h += '<div class="card"><h2>2. Ao devolver o carro</h2>'
+      + '<label for="km">Km no painel</label><input id="km" type="number" inputmode="numeric" placeholder="maior que '+esc(S.inicio.km)+'">'
+      + '<label for="comb">Combustível</label>'+sel("comb","1/1")
+      + '<label for="ped">Pedágios pagos (R$)</label><input id="ped" type="text" inputmode="decimal" placeholder="0,00">'
+      + '<label for="oc">Avarias / ocorrências</label><textarea id="oc" rows="2" placeholder="em branco se nada aconteceu"></textarea>'
+      + '<div id="err"></div><button class="btn p" data-a="fim">Continuar para o envio</button></div>';
+  } else {
+    h += '<div class="card" style="text-align:center"><div class="big">✅</div><h2>Viagem finalizada e enviada</h2><p>'+esc(kmf(S.fim.km - S.inicio.km))+' rodados. Obrigado!</p>'
+      + '<a class="btn s" href="'+esc(wa(msgFim(S.fim)))+'" target="_blank" rel="noopener">Reenviar finalização</a></div>';
+  }
+  app.innerHTML = h;
+}
+const showErr = t => { $("err").innerHTML = '<div class="msg err">'+esc(t)+'</div>'; };
+
+$("app").addEventListener("click", e => {
+  const c = e.target.closest("[data-ck]");
+  if(c){ ck[c.dataset.ck] = c.dataset.v; c.parentNode.querySelectorAll("button").forEach(b => b.classList.toggle("on", b===c)); return; }
+  const b = e.target.closest("[data-a]"); if(!b) return;
+  const a = b.dataset.a;
+  if(a==="inicio"){
+    const kmv = num($("km").value), ori = $("ori").value.trim();
+    if(!ori) return showErr("Informe de onde você está saindo.");
+    if(kmv==null) return showErr("Informe o km do painel.");
+    if(R.k && kmv < R.k && !kmWarn){ kmWarn = true; return showErr("O km está menor que o último registrado ("+kmf(R.k)+"). Confira o painel e toque de novo para confirmar."); }
+    if(R.ck.some((_, i) => !ck[i])) return showErr("Marque OK ou Problema em todos os itens do checklist.");
+    const obs = $("obs").value.trim();
+    if(R.ck.some((_, i) => ck[i]==="no") && !obs) return showErr("Descreva o problema na observação.");
+    if(!$("termo").checked) return showErr("Aceite o termo de responsabilidade.");
+    const ckm = {}; R.ck.forEach((it, i) => ckm[it] = ck[i]);
+    S.inicio = {t:new Date().toISOString(), o:ori, km:kmv, comb:$("comb").value, ck:ckm, obs, termo:true, enviado:false};
+    save(); render(); openWa(msgInicio(S.inicio));
+  } else if(a==="fim"){
+    const kmv = num($("km").value);
+    if(kmv==null) return showErr("Informe o km do painel.");
+    if(kmv < S.inicio.km) return showErr("O km de chegada não pode ser menor que o de saída ("+kmf(S.inicio.km)+").");
+    S.fim = {t:new Date().toISOString(), km:kmv, comb:$("comb").value, ped:num($("ped").value)||0, oc:$("oc").value.trim(), enviado:false};
+    save(); render(); openWa(msgFim(S.fim));
+  } else if(a==="sent-inicio"){ S.inicio.enviado = true; S.inicio.enviadoEm = new Date().toISOString(); save(); render(); window.scrollTo(0,0); }
+  else if(a==="sent-fim"){ S.fim.enviado = true; S.fim.enviadoEm = new Date().toISOString(); save(); render(); window.scrollTo(0,0); }
+  else if(a==="edit-inicio"){ S.inicio = null; ck = {}; kmWarn = false; save(); render(); }
+  else if(a==="edit-fim"){ S.fim = null; save(); render(); }
+});
+window.addEventListener("hashchange", () => { ck = {}; kmWarn = false; load(); render(); });
+load(); render();
+})();
+</script>
+</body>
+</html>
